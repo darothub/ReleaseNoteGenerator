@@ -15,7 +15,7 @@ This is a **portfolio project** designed to demonstrate production-grade applied
 - **Database**: Postgres 16 with pgvector extension (for Phase 5 RAG)
 - **LLM**: Anthropic Claude API (claude-sonnet-4-5 default, claude-haiku-4-5 for cheap steps)
 - **HTTP client to Anthropic**: Anthropic Java SDK (or Ktor Client as fallback)
-- **GitHub client**: kohsuke/github-api or direct REST via Ktor
+- **GitHub client**: Spring `RestClient` calling GitHub REST API directly (kohsuke/github-api dropped — Jackson 2.x/3.x classpath conflict with Spring Boot 4)
 - **Agent orchestration**: LangGraph4j (added in Phase 4, NOT before)
 - **Observability**: Langfuse (self-hosted via Docker) + structured JSON logging
 - **Testing**: JUnit 5, Testcontainers for Postgres
@@ -33,8 +33,8 @@ This is a **portfolio project** designed to demonstrate production-grade applied
 
 | Phase | Goal | Status |
 |-------|------|--------|
-| 0 | Project setup + scope | Not started |
-| 1 | Naive baseline (single prompt, no agents) | Not started |
+| 0 | Project setup + scope | ✅ Done |
+| 1 | Naive baseline (single prompt, no agents) | ✅ Done |
 | 2 | Eval suite (test set + deterministic + LLM-judge + runner) | Not started |
 | 3 | Observability (Langfuse + structured logging) | Not started |
 | 4 | Agent layer with LangGraph4j (5 nodes) | Not started |
@@ -98,3 +98,27 @@ Every Anthropic API call goes through a single wrapper class `TracedAnthropicCli
 - After each phase, propose updates to this CLAUDE.md (mark phase done, capture decisions made).
 - When in doubt about scope, do less. The phase plan is the law.
 - Run tests and the eval suite before declaring a phase done.
+
+## Phase decisions log
+
+### Phase 0 + 1 (2026-05-07)
+
+**GitHub client**: Dropped `kohsuke/github-api` — it uses `com.fasterxml.jackson` (2.x) which has a static initializer clash with Spring Boot 4's `tools.jackson` (Jackson 3.x). Replaced with Spring's built-in `RestClient` calling the GitHub Compare API directly. Simpler, no extra dependency.
+
+**Spring Boot 4 testing**: `@WebMvcTest` was removed entirely in Spring Boot 4. Controller tests now use `MockMvcBuilders.standaloneSetup()` with a `LocalValidatorFactoryBean`, which is actually faster and doesn't require a full Spring context.
+
+**Anthropic SDK**: Using `com.anthropic:anthropic-java:2.26.0` (the bundled artifact that includes the OkHttp transport). API confirmed: `ContentBlock.isText()` / `asText().text()`, `Usage.inputTokens()` / `outputTokens()`, `MessageCreateParams.Builder.model(String)` / `system(String)` / `addUserMessage(String)`.
+
+**PR lookup skipped in Phase 1**: The naive baseline does not resolve PR titles for commits (would require N+1 GitHub API calls). This can be added in a later phase if the eval suite shows it improves quality.
+
+**Cost table**: Hardcoded at claude-sonnet-4-5 = $3/$15 per M input/output tokens. Update in Phase 6 when we add model routing.
+
+**Phase 1 baseline numbers** (5 sample repos, 2026-05-07):
+
+| Repo | Commits | Input tok | Output tok | Cost | Latency |
+|------|---------|-----------|------------|------|---------|
+| spring-projects/spring-boot v3.1.0→v3.1.1 | 200 (capped) | 4504 | 746 | $0.0247 | 14.6s |
+| JetBrains/kotlin v1.9.0→v1.9.10 | 35 | 1095 | 598 | $0.0123 | 11.0s |
+| facebook/react v18.2.0→v18.3.0 | 10 | 427 | 405 | $0.0074 | 9.5s |
+| pallets/flask 2.3.0→2.3.2 | 15 | 505 | 89 | $0.0029 | 3.3s |
+| langchain4j/langchain4j 0.34.0→0.35.0 | 113 | 2627 | 716 | $0.0186 | 16.6s |

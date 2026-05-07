@@ -33,8 +33,7 @@ dependencies {
     // Anthropic Java SDK
     implementation("com.anthropic:anthropic-java:2.26.0")
 
-    // GitHub API client
-    implementation("org.kohsuke:github-api:1.327")
+    // GitHub REST API — using Spring's RestClient directly (avoids Jackson 2.x conflict with kohsuke/github-api)
 
     // Structured JSON logging
     implementation("net.logstash.logback:logstash-logback-encoder:8.1")
