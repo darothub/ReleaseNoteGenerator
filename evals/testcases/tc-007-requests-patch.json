@@ -1,0 +1,8 @@
+{
+  "id": "tc-007",
+  "repo": "psf/requests",
+  "fromRef": "v2.28.0",
+  "toRef": "v2.28.2",
+  "expectedKeyChanges": ["fix", "security"],
+  "notes": "Patch release of the Python requests library. Tests a security-focused patch range."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "tc-008",
+  "repo": "fastapi/fastapi",
+  "fromRef": "0.95.0",
+  "toRef": "0.95.2",
+  "expectedKeyChanges": ["fix"],
+  "notes": "Patch release of FastAPI. Tests a Python web framework, different ecosystem from the Java-heavy baseline."
+}

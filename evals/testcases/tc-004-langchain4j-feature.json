@@ -1,0 +1,8 @@
+{
+  "id": "tc-004",
+  "repo": "langchain4j/langchain4j",
+  "fromRef": "0.34.0",
+  "toRef": "0.35.0",
+  "expectedKeyChanges": ["model", "support", "integration"],
+  "notes": "Feature release — 113 commits, new model integrations and features. Phase 1 baseline repo."
+}

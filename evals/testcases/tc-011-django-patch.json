@@ -1,0 +1,8 @@
+{
+  "id": "tc-011",
+  "repo": "django/django",
+  "fromRef": "4.2",
+  "toRef": "4.2.1",
+  "expectedKeyChanges": ["fix", "security"],
+  "notes": "Patch release of Django. Security and bug fix focused. Tests a large Python web framework."
+}

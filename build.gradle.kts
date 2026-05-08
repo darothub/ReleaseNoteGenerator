@@ -56,3 +56,15 @@ kotlin {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+// ── Eval suite ───────────────────────────────────────────────────────────────
+// Usage: set -a && source .env && set +a && ./gradlew evalRun
+// Reads test cases from evals/testcases/*.json
+// Writes timestamped report to evals/runs/
+tasks.register<JavaExec>("evalRun") {
+    group = "eval"
+    description = "Run the eval suite against the naive baseline and write a report to evals/runs/"
+    dependsOn("classes")
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.darothub.releasenotegenerator.eval.EvalRunnerKt")
+}

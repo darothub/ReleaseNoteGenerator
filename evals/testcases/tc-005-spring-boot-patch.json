@@ -1,0 +1,8 @@
+{
+  "id": "tc-005",
+  "repo": "spring-projects/spring-boot",
+  "fromRef": "v3.1.0",
+  "toRef": "v3.1.1",
+  "expectedKeyChanges": ["fix", "dependency"],
+  "notes": "Patch release — 200 commits (capped). Phase 1 baseline repo. Tests the 200-commit cap path."
+}

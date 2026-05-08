@@ -35,7 +35,7 @@ This is a **portfolio project** designed to demonstrate production-grade applied
 |-------|------|--------|
 | 0 | Project setup + scope | ✅ Done |
 | 1 | Naive baseline (single prompt, no agents) | ✅ Done |
-| 2 | Eval suite (test set + deterministic + LLM-judge + runner) | Not started |
+| 2 | Eval suite (test set + deterministic + LLM-judge + runner) | ✅ Done |
 | 3 | Observability (Langfuse + structured logging) | Not started |
 | 4 | Agent layer with LangGraph4j (5 nodes) | Not started |
 | 5 | RAG (pgvector, past release notes as style examples) | Not started |

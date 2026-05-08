@@ -1,0 +1,8 @@
+{
+  "id": "tc-010",
+  "repo": "vuejs/core",
+  "fromRef": "v3.3.0",
+  "toRef": "v3.3.4",
+  "expectedKeyChanges": ["fix", "bug"],
+  "notes": "Patch release of Vue 3 core. Tests a frontend framework with a medium-sized commit range."
+}

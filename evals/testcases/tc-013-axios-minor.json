@@ -1,0 +1,8 @@
+{
+  "id": "tc-013",
+  "repo": "axios/axios",
+  "fromRef": "v1.4.0",
+  "toRef": "v1.5.0",
+  "expectedKeyChanges": ["feature", "fix"],
+  "notes": "Minor release of Axios HTTP client. Tests a minor version bump with mixed features and fixes."
+}

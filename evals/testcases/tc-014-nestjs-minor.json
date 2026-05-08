@@ -1,0 +1,8 @@
+{
+  "id": "tc-014",
+  "repo": "nestjs/nest",
+  "fromRef": "v10.0.0",
+  "toRef": "v10.1.0",
+  "expectedKeyChanges": ["feature", "support"],
+  "notes": "Minor release of NestJS. Tests a Node.js backend framework minor release."
+}

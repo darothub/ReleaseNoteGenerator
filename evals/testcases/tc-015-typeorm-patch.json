@@ -1,0 +1,8 @@
+{
+  "id": "tc-015",
+  "repo": "typeorm/typeorm",
+  "fromRef": "0.3.16",
+  "toRef": "0.3.17",
+  "expectedKeyChanges": ["fix", "bug"],
+  "notes": "Patch release of TypeORM. Tests an ORM library with database-specific fixes."
+}

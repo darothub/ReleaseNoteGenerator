@@ -1,0 +1,8 @@
+{
+  "id": "tc-002",
+  "repo": "facebook/react",
+  "fromRef": "v18.2.0",
+  "toRef": "v18.3.0",
+  "expectedKeyChanges": ["String refs", "findDOMNode", "defaultProps", "deprecat"],
+  "notes": "Minor release — 10 commits, heavy on deprecations. Phase 1 baseline repo. Expected changes derived from verified Phase 1 output."
+}

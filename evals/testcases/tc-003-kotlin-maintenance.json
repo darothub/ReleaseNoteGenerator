@@ -1,0 +1,8 @@
+{
+  "id": "tc-003",
+  "repo": "JetBrains/kotlin",
+  "fromRef": "v1.9.0",
+  "toRef": "v1.9.10",
+  "expectedKeyChanges": ["fix", "compiler"],
+  "notes": "Maintenance release — 35 commits, compiler and stdlib fixes. Phase 1 baseline repo."
+}

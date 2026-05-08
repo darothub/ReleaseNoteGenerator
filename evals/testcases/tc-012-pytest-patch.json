@@ -1,0 +1,8 @@
+{
+  "id": "tc-012",
+  "repo": "pytest-dev/pytest",
+  "fromRef": "7.3.0",
+  "toRef": "7.3.1",
+  "expectedKeyChanges": ["fix"],
+  "notes": "Patch release of pytest. Tests a small, focused testing-tool release."
+}
