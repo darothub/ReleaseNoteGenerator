@@ -49,10 +49,25 @@ class NaiveReleaseNotesService(
 
     fun generate(repo: String, fromRef: String, toRef: String): GenerateResponse {
         val commits = githubFetcher.fetchCommits(repo, fromRef, toRef)
-        log.info("Building prompt with {} commits for {}", commits.size, repo)
+        return generateFromCommits(repo, fromRef, toRef, commits)
+    }
 
+    /**
+     * Generate release notes from a pre-fetched commit list.
+     * Used by the eval runner to avoid re-fetching commits for each prompt variant.
+     *
+     * @param systemPrompt override the default system prompt (e.g. for eval variant comparison)
+     */
+    internal fun generateFromCommits(
+        repo: String,
+        fromRef: String,
+        toRef: String,
+        commits: List<CommitInfo>,
+        systemPrompt: String = SYSTEM_PROMPT
+    ): GenerateResponse {
+        log.info("Building prompt with {} commits for {}", commits.size, repo)
         val userPrompt = buildPrompt(repo, fromRef, toRef, commits)
-        val llmResponse = anthropicClient.generate(SYSTEM_PROMPT, userPrompt, model)
+        val llmResponse = anthropicClient.generate(systemPrompt, userPrompt, model)
 
         return GenerateResponse(
             repo = repo,

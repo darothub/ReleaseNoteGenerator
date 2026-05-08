@@ -3,6 +3,13 @@ package com.darothub.releasenotegenerator.eval
 import com.darothub.releasenotegenerator.model.CommitInfo
 import com.darothub.releasenotegenerator.model.ResponseMetadata
 
+// ── Prompt variant (loaded from evals/prompts/*.txt) ────────────────────────
+
+data class PromptVariant(
+    val name: String,
+    val systemPrompt: String
+)
+
 // ── Test case (loaded from evals/testcases/*.json) ──────────────────────────
 
 data class TestCase(
@@ -59,6 +66,7 @@ data class JudgeScore(
 
 data class EvalResult(
     val testCase: TestCase,
+    val promptVariant: String = "baseline",
     val commits: List<CommitInfo> = emptyList(),
     val releaseNotes: String = "",
     val metadata: ResponseMetadata? = null,
@@ -67,6 +75,31 @@ data class EvalResult(
     val error: String? = null
 ) {
     val passed: Boolean get() = error == null
+}
+
+// ── Per-variant aggregate stats ───────────────────────────────────────────────
+
+data class VariantStats(
+    val name: String,
+    val results: List<EvalResult>
+) {
+    val totalCases: Int get() = results.size
+    val passed: Int get() = results.count { it.passed }
+    val errored: Int get() = results.count { !it.passed }
+    val totalCostUsd: Double get() = results.mapNotNull { it.metadata?.costUsd }.sum()
+    val totalLatencyMs: Long get() = results.mapNotNull { it.metadata?.latencyMs }.sum()
+    val avgDetScore: Double get() = results.mapNotNull { it.deterministic?.score?.toDouble() }.let {
+        if (it.isEmpty()) Double.NaN else it.average()
+    }
+    val avgJudgeAccuracy: Double get() = results.mapNotNull { it.judgeScore?.factualAccuracy?.toDouble() }.let {
+        if (it.isEmpty()) Double.NaN else it.average()
+    }
+    val avgJudgeCompleteness: Double get() = results.mapNotNull { it.judgeScore?.completeness?.toDouble() }.let {
+        if (it.isEmpty()) Double.NaN else it.average()
+    }
+    val avgJudgeClarity: Double get() = results.mapNotNull { it.judgeScore?.clarity?.toDouble() }.let {
+        if (it.isEmpty()) Double.NaN else it.average()
+    }
 }
 
 // ── Aggregate run summary ─────────────────────────────────────────────────────
@@ -81,8 +114,15 @@ data class EvalRun(
     val errored: Int get() = results.count { !it.passed }
     val totalCostUsd: Double get() = results.mapNotNull { it.metadata?.costUsd }.sum()
     val totalLatencyMs: Long get() = results.mapNotNull { it.metadata?.latencyMs }.sum()
-    val avgDetScore: Double get() = results.mapNotNull { it.deterministic?.score }.average()
-    val avgJudgeAccuracy: Double get() = results.mapNotNull { it.judgeScore?.factualAccuracy }.average()
-    val avgJudgeCompleteness: Double get() = results.mapNotNull { it.judgeScore?.completeness }.average()
-    val avgJudgeClarity: Double get() = results.mapNotNull { it.judgeScore?.clarity }.average()
+
+    // Overall averages (across all variants)
+    val avgDetScore: Double get() = results.mapNotNull { it.deterministic?.score?.toDouble() }.average()
+    val avgJudgeAccuracy: Double get() = results.mapNotNull { it.judgeScore?.factualAccuracy?.toDouble() }.average()
+    val avgJudgeCompleteness: Double get() = results.mapNotNull { it.judgeScore?.completeness?.toDouble() }.average()
+    val avgJudgeClarity: Double get() = results.mapNotNull { it.judgeScore?.clarity?.toDouble() }.average()
+
+    /** Results grouped by prompt variant name. */
+    val byVariant: Map<String, VariantStats> get() =
+        results.groupBy { it.promptVariant }
+            .mapValues { (name, rs) -> VariantStats(name, rs) }
 }
