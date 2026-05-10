@@ -57,6 +57,15 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
+// Pin the Spring Boot main class — otherwise bootRun/bootJar fail when
+// EvalRunnerKt is also on the classpath (two top-level main() functions).
+tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+    mainClass.set("com.darothub.releasenotegenerator.ReleaseNoteGeneratorApplicationKt")
+}
+tasks.named<JavaExec>("bootRun") {
+    mainClass.set("com.darothub.releasenotegenerator.ReleaseNoteGeneratorApplicationKt")
+}
+
 // ── Eval suite ───────────────────────────────────────────────────────────────
 // Usage: set -a && source .env && set +a && ./gradlew evalRun
 // Reads test cases from evals/testcases/*.json
