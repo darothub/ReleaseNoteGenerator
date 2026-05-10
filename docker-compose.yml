@@ -24,17 +24,19 @@ services:
       - langfuse_db_data:/var/lib/postgresql/data
 
   langfuse:
-    image: langfuse/langfuse:latest
+    image: langfuse/langfuse:2
     container_name: langfuse
     depends_on:
       - langfuse-db
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
       DATABASE_URL: postgresql://langfuse:langfuse@langfuse-db:5432/langfuse
-      NEXTAUTH_SECRET: changeme
+      NEXTAUTH_SECRET: changeme-secret-min-32-chars-xxxxxxxxx
       NEXTAUTH_URL: http://localhost:3000
+      SALT: changeme-salt
       TELEMETRY_ENABLED: "false"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
 
 volumes:
   postgres_data:

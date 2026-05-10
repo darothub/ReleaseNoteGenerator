@@ -3,10 +3,13 @@ package com.darothub.releasenotegenerator.controller
 import com.darothub.releasenotegenerator.model.GenerateRequest
 import com.darothub.releasenotegenerator.model.GenerateResponse
 import com.darothub.releasenotegenerator.model.ResponseMetadata
+import com.darothub.releasenotegenerator.observability.LangfuseClient
 import com.darothub.releasenotegenerator.service.NaiveReleaseNotesService
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.Runs
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
@@ -17,15 +20,20 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean
 
 class ReleaseNotesControllerTest {
 
-    private val service = mockk<NaiveReleaseNotesService>()
+    private val service  = mockk<NaiveReleaseNotesService>()
+    private val langfuse = mockk<LangfuseClient>()
     private lateinit var mockMvc: MockMvc
     private val objectMapper = ObjectMapper()
 
     @BeforeEach
     fun setup() {
+        // LangfuseClient is fire-and-forget — stub both methods to no-op
+        every { langfuse.sendTrace(any(), any(), any()) } just Runs
+        every { langfuse.sendGeneration(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } just Runs
+
         val validator = LocalValidatorFactoryBean().also { it.afterPropertiesSet() }
         mockMvc = MockMvcBuilders
-            .standaloneSetup(ReleaseNotesController(service))
+            .standaloneSetup(ReleaseNotesController(service, langfuse))
             .setValidator(validator)
             .setControllerAdvice(GlobalExceptionHandler())
             .build()
