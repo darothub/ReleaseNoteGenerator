@@ -11,7 +11,8 @@ import org.springframework.stereotype.Service
 
 private const val DEFAULT_MODEL = "claude-sonnet-4-5"
 
-private val SYSTEM_PROMPT = """
+// Exposed so the eval runner can use it as a fallback when no prompt files exist
+val SYSTEM_PROMPT = """
 You are a technical writer generating release notes for software projects.
 Given a list of commits (with optional PR context), produce clear, categorized Markdown release notes.
 

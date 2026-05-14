@@ -24,18 +24,34 @@ class AgentReleaseNotesService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun generate(repo: String, fromRef: String, toRef: String): GenerateResponse {
-        log.info("Starting agent pipeline for {} {}→{}", repo, fromRef, toRef)
+    fun generate(repo: String, fromRef: String, toRef: String): GenerateResponse =
+        generateFromCommits(repo, fromRef, toRef, emptyList())
+
+    /**
+     * Run the agent pipeline with pre-fetched commits.
+     * When commits are provided, FetchNode skips the GitHub API call.
+     * Used by the eval runner to avoid re-fetching per service.
+     */
+    internal fun generateFromCommits(
+        repo: String,
+        fromRef: String,
+        toRef: String,
+        commits: List<com.darothub.releasenotegenerator.model.CommitInfo>
+    ): GenerateResponse {
+        log.info("Starting agent pipeline for {} {}→{} ({} commits pre-loaded)",
+            repo, fromRef, toRef, commits.size)
 
         val compiled = graph.build().compile()
 
-        val finalState = compiled.invoke(
-            mapOf(
-                "repo"    to repo,
-                "fromRef" to fromRef,
-                "toRef"   to toRef
-            )
-        ).orElseThrow { RuntimeException("Agent graph returned no state for $repo") }
+        val initialState = buildMap<String, Any> {
+            put("repo",    repo)
+            put("fromRef", fromRef)
+            put("toRef",   toRef)
+            if (commits.isNotEmpty()) put("commits", commits)
+        }
+
+        val finalState = compiled.invoke(initialState)
+            .orElseThrow { RuntimeException("Agent graph returned no state for $repo") }
 
         log.info(
             "Agent pipeline complete: {} commits → {} filtered → \${}",

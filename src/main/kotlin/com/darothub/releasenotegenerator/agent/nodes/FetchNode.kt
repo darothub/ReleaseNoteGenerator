@@ -18,6 +18,12 @@ class FetchNode(private val fetcher: GitHubCommitFetcher) : NodeAction<ReleaseNo
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun apply(state: ReleaseNotesState): Map<String, Any> {
+        // If commits were pre-loaded into state (e.g. by the eval runner to avoid
+        // re-fetching per service), skip the GitHub API call entirely.
+        if (state.commits.isNotEmpty()) {
+            log.info("[FetchNode] {} commits already in state — skipping GitHub fetch", state.commits.size)
+            return emptyMap()
+        }
         log.info("[FetchNode] Fetching commits for {} {}→{}", state.repo, state.fromRef, state.toRef)
         val commits = fetcher.fetchCommits(state.repo, state.fromRef, state.toRef)
         log.info("[FetchNode] Fetched {} commits", commits.size)
