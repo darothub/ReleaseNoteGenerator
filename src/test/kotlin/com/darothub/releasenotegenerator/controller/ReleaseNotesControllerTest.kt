@@ -4,12 +4,13 @@ import com.darothub.releasenotegenerator.model.GenerateRequest
 import com.darothub.releasenotegenerator.model.GenerateResponse
 import com.darothub.releasenotegenerator.model.ResponseMetadata
 import com.darothub.releasenotegenerator.observability.LangfuseClient
+import com.darothub.releasenotegenerator.service.AgentReleaseNotesService
 import com.darothub.releasenotegenerator.service.NaiveReleaseNotesService
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
-import io.mockk.Runs
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
@@ -20,20 +21,20 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean
 
 class ReleaseNotesControllerTest {
 
-    private val service  = mockk<NaiveReleaseNotesService>()
-    private val langfuse = mockk<LangfuseClient>()
+    private val naiveService = mockk<NaiveReleaseNotesService>()
+    private val agentService = mockk<AgentReleaseNotesService>()
+    private val langfuse     = mockk<LangfuseClient>()
     private lateinit var mockMvc: MockMvc
     private val objectMapper = ObjectMapper()
 
     @BeforeEach
     fun setup() {
-        // LangfuseClient is fire-and-forget — stub both methods to no-op
         every { langfuse.sendTrace(any(), any(), any()) } just Runs
         every { langfuse.sendGeneration(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } just Runs
 
         val validator = LocalValidatorFactoryBean().also { it.afterPropertiesSet() }
         mockMvc = MockMvcBuilders
-            .standaloneSetup(ReleaseNotesController(service, langfuse))
+            .standaloneSetup(ReleaseNotesController(naiveService, agentService, langfuse))
             .setValidator(validator)
             .setControllerAdvice(GlobalExceptionHandler())
             .build()
@@ -56,7 +57,7 @@ class ReleaseNotesControllerTest {
 
     @Test
     fun `returns 200 with well-formed response for valid request`() {
-        every { service.generate("owner/repo", "v1.0.0", "v1.1.0") } returns sampleResponse
+        every { naiveService.generate("owner/repo", "v1.0.0", "v1.1.0") } returns sampleResponse
 
         mockMvc.post("/api/v1/generate") {
             contentType = MediaType.APPLICATION_JSON

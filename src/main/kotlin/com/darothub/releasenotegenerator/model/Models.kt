@@ -42,7 +42,22 @@ data class CommitInfo(
     val date: String,
     val prTitle: String? = null,
     val prNumber: Int? = null
-)
+) : java.io.Serializable
+
+// ── Agent models ─────────────────────────────────────────────────────────────
+
+/**
+ * How a commit was categorised by the ClassifyNode.
+ * CHORE = internal noise (merge commits, CI fixes, version bumps) — filtered out later.
+ */
+enum class CommitCategory {
+    FEATURE, BUGFIX, BREAKING, PERF, DOCS, CHORE
+}
+
+data class ClassifiedCommit(
+    val commit: CommitInfo,
+    val category: CommitCategory
+) : java.io.Serializable
 
 data class LlmResponse(
     val text: String,

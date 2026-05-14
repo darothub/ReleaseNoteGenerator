@@ -35,6 +35,9 @@ dependencies {
 
     // GitHub REST API — using Spring's RestClient directly (avoids Jackson 2.x conflict with kohsuke/github-api)
 
+    // LangGraph4j — agent orchestration (Phase 4)
+    implementation("org.bsc.langgraph4j:langgraph4j-core:1.5.14")
+
     // Structured JSON logging
     implementation("net.logstash.logback:logstash-logback-encoder:8.1")
 
