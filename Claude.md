@@ -36,9 +36,9 @@ This is a **portfolio project** designed to demonstrate production-grade applied
 | 0 | Project setup + scope | ✅ Done |
 | 1 | Naive baseline (single prompt, no agents) | ✅ Done |
 | 2 | Eval suite (test set + deterministic + LLM-judge + runner) | ✅ Done |
-| 3 | Observability (Langfuse + structured logging) | Not started |
-| 4 | Agent layer with LangGraph4j (5 nodes) | Not started |
-| 5 | RAG (pgvector, past release notes as style examples) | Not started |
+| 3 | Observability (Langfuse + structured logging) | ✅ Done |
+| 4 | Agent layer with LangGraph4j (5 nodes) | ✅ Done |
+| 5 | RAG (pgvector, past release notes as style examples) | ✅ Done |
 | 6 | Cost/latency optimization (model routing, caching, parallel) | Not started |
 | 7 | Polish: README, blog post, Loom demo | Not started |
 
@@ -112,6 +112,36 @@ Every Anthropic API call goes through a single wrapper class `TracedAnthropicCli
 **PR lookup skipped in Phase 1**: The naive baseline does not resolve PR titles for commits (would require N+1 GitHub API calls). This can be added in a later phase if the eval suite shows it improves quality.
 
 **Cost table**: Hardcoded at claude-sonnet-4-5 = $3/$15 per M input/output tokens. Update in Phase 6 when we add model routing.
+
+### Phase 3 (2026-05-17)
+
+**TracedAnthropicClient**: `@Primary` decorator over `AnthropicClientImpl`. Every LLM call logs structured JSON (trace_id, span_id, model, tokens, cost_usd, latency_ms) and sends to Langfuse fire-and-forget via a bounded `LinkedBlockingQueue<>(500)` + daemon drain thread.
+
+**TraceContext**: SLF4J MDC wrapper — sets `trace_id` and `repo` on the thread so every log line in a request automatically carries the trace ID.
+
+**Langfuse**: Self-hosted via Docker on port 3001 (port 3000 was in use). Receives traces and generation spans. Configured via `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` env vars with placeholder defaults so the app starts without Langfuse running.
+
+### Phase 4 (2026-05-17)
+
+**LangGraph4j 1.5.14**: 5-node linear graph — fetch → classify → filter → draft → review. All nodes wrap sync `NodeAction` with `node_async()` helper (the library only accepts `AsyncNodeAction` in `addNode`).
+
+**Model routing**: ClassifyNode + ReviewNode use `claude-haiku-4-5` (cheap). DraftNode uses `claude-sonnet-4-5` (quality). This reduces cost per agent request vs naive baseline.
+
+**Serializable state**: LangGraph4j serializes state between nodes — `CommitInfo` and `ClassifiedCommit` both implement `java.io.Serializable`.
+
+**FilterNode**: Deterministic regex — no LLM cost. Drops merge commits, version bumps, CI patterns, and anything ClassifyNode tagged CHORE.
+
+**Eval runner EVAL_MODE**: Set `EVAL_MODE=agent` or `EVAL_MODE=both` to compare naive vs agent pipeline in eval reports.
+
+### Phase 5 (2026-05-17)
+
+**Embedding provider**: Switched from OpenAI (`text-embedding-3-small`, 1536 dims, requires paid account) to Voyage AI (`voyage-3`, 1024 dims, 200M tokens/month free). `VoyageAiEmbeddingClient` is `@Primary`; `OpenAiEmbeddingClient` gated behind `openai.embeddings.enabled=true`.
+
+**V2 migration**: Dropped and recreated `release_notes_examples` table with `vector(1024)` to match Voyage AI dimensions. Safe because the table was empty (OpenAI seeder never completed).
+
+**RAG wired into DraftNode**: Before drafting, embeds the filtered commit list, retrieves top-3 similar past releases from pgvector, injects them as style examples in the prompt. `RagService` is nullable so the eval runner (no Spring context) still works.
+
+**Store grows over time**: Both naive and agent services call `ragService.store()` after successful generation, so every new release adds to the corpus automatically.
 
 **Phase 1 baseline numbers** (5 sample repos, 2026-05-07):
 
