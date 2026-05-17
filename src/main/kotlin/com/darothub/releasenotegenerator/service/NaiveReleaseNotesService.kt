@@ -5,9 +5,11 @@ import com.darothub.releasenotegenerator.github.GitHubCommitFetcher
 import com.darothub.releasenotegenerator.model.CommitInfo
 import com.darothub.releasenotegenerator.model.GenerateResponse
 import com.darothub.releasenotegenerator.model.ResponseMetadata
+import com.darothub.releasenotegenerator.optimization.ModelRouter
 import com.darothub.releasenotegenerator.rag.RagService
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 
 private const val DEFAULT_MODEL = "claude-sonnet-4-5"
@@ -46,11 +48,16 @@ class NaiveReleaseNotesService(
     private val anthropicClient: AnthropicClientInterface,
     @Value("\${app.model:$DEFAULT_MODEL}")
     private val model: String,
-    // Optional — if null, RAG is skipped (e.g. eval runner)
-    private val ragService: RagService? = null
+    // Optional — if null, RAG / routing are skipped (e.g. eval runner)
+    private val ragService: RagService? = null,
+    private val modelRouter: ModelRouter? = null
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // Phase 6 — Optimization 3: cache by (repo, fromRef, toRef).
+    // A diff between two fixed Git tags never changes, so a 4-hour TTL is safe.
+    // Cache is only active when called through the Spring proxy (i.e. from the controller).
+    @Cacheable("releaseNotes", key = "#repo + ':' + #fromRef + ':' + #toRef")
     fun generate(repo: String, fromRef: String, toRef: String): GenerateResponse {
         val commits = githubFetcher.fetchCommits(repo, fromRef, toRef)
         return generateFromCommits(repo, fromRef, toRef, commits)
@@ -68,13 +75,19 @@ class NaiveReleaseNotesService(
         commits: List<CommitInfo>,
         systemPrompt: String = SYSTEM_PROMPT
     ): GenerateResponse {
-        log.info("Building prompt with {} commits for {}", commits.size, repo)
+        // Phase 6 — Optimization 1: route to haiku for small repos
+        val selectedModel = modelRouter?.selectModel(commits.size) ?: model
+        if (selectedModel != model) {
+            log.info("ModelRouter: {} commits → {} (was {})", commits.size, selectedModel, model)
+        }
+
+        log.info("Building prompt with {} commits for {} using {}", commits.size, repo, selectedModel)
 
         val commitText = buildCommitText(commits)
         val examples   = ragService?.retrieveSimilar(commitText) ?: emptyList()
         val userPrompt = buildPrompt(repo, fromRef, toRef, commits, examples)
 
-        val llmResponse = anthropicClient.generate(systemPrompt, userPrompt, model)
+        val llmResponse = anthropicClient.generate(systemPrompt, userPrompt, selectedModel)
 
         val response = GenerateResponse(
             repo         = repo,
@@ -83,7 +96,7 @@ class NaiveReleaseNotesService(
             releaseNotes = llmResponse.text,
             metadata     = ResponseMetadata(
                 commitsAnalyzed = commits.size,
-                model           = model,
+                model           = selectedModel,
                 inputTokens     = llmResponse.inputTokens,
                 outputTokens    = llmResponse.outputTokens,
                 costUsd         = llmResponse.costUsd,

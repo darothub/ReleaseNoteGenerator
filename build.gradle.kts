@@ -45,6 +45,10 @@ dependencies {
     // Flyway 10+ (used by Spring Boot 4) requires a separate PostgreSQL module
     implementation("org.flywaydb:flyway-database-postgresql")
 
+    // Phase 6 — response caching
+    implementation("org.springframework.boot:spring-boot-starter-cache")
+    implementation("com.github.ben-manes.caffeine:caffeine")
+
     // Structured JSON logging
     implementation("net.logstash.logback:logstash-logback-encoder:8.1")
 
@@ -80,6 +84,14 @@ tasks.named<JavaExec>("bootRun") {
 // Usage: set -a && source .env && set +a && ./gradlew evalRun
 // Reads test cases from evals/testcases/*.json
 // Writes timestamped report to evals/runs/
+tasks.register<JavaExec>("benchmarkRun") {
+    group = "benchmark"
+    description = "Run the Phase 6 optimization benchmark and write a report to benchmarks/"
+    dependsOn("classes")
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.darothub.releasenotegenerator.optimization.Phase6BenchmarkRunnerKt")
+}
+
 tasks.register<JavaExec>("evalRun") {
     group = "eval"
     description = "Run the eval suite against the naive baseline and write a report to evals/runs/"

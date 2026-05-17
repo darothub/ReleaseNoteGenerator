@@ -3,6 +3,7 @@ package com.darothub.releasenotegenerator.agent
 import com.darothub.releasenotegenerator.agent.nodes.*
 import com.darothub.releasenotegenerator.anthropic.AnthropicClientInterface
 import com.darothub.releasenotegenerator.github.GitHubCommitFetcher
+import com.darothub.releasenotegenerator.optimization.ModelRouter
 import com.darothub.releasenotegenerator.rag.RagService
 import org.bsc.langgraph4j.StateGraph
 import org.bsc.langgraph4j.StateGraph.END
@@ -26,13 +27,14 @@ import org.springframework.stereotype.Component
 class ReleaseNotesGraph(
     private val fetcher: GitHubCommitFetcher,
     private val llm: AnthropicClientInterface,
-    private val ragService: RagService? = null
+    private val ragService: RagService? = null,
+    private val modelRouter: ModelRouter? = null
 ) {
     fun build(): StateGraph<ReleaseNotesState> {
         val fetchNode    = FetchNode(fetcher)
         val classifyNode = ClassifyNode(llm)
         val filterNode   = FilterNode()
-        val draftNode    = DraftNode(llm, ragService)
+        val draftNode    = DraftNode(llm, ragService, modelRouter)
         val reviewNode   = ReviewNode(llm)
 
         return StateGraph(::ReleaseNotesState)

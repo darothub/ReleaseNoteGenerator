@@ -5,6 +5,7 @@ import com.darothub.releasenotegenerator.model.GenerateResponse
 import com.darothub.releasenotegenerator.model.ResponseMetadata
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 
 /**
@@ -24,6 +25,7 @@ class AgentReleaseNotesService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    @Cacheable("releaseNotes", key = "'agent:' + #repo + ':' + #fromRef + ':' + #toRef")
     fun generate(repo: String, fromRef: String, toRef: String): GenerateResponse =
         generateFromCommits(repo, fromRef, toRef, emptyList())
 

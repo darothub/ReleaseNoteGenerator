@@ -2,7 +2,6 @@ package com.darothub.releasenotegenerator.rag
 
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.context.annotation.Primary
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 
@@ -21,7 +20,6 @@ import org.springframework.web.client.RestClient
  *
  * API reference: https://docs.voyageai.com/reference/embeddings-api
  */
-@Primary
 @Component
 class VoyageAiEmbeddingClient(
     @Value("\${voyage.api-key}") private val apiKey: String

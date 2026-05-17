@@ -4,6 +4,7 @@ import com.darothub.releasenotegenerator.agent.ReleaseNotesState
 import com.darothub.releasenotegenerator.anthropic.AnthropicClientInterface
 import com.darothub.releasenotegenerator.model.ClassifiedCommit
 import com.darothub.releasenotegenerator.model.CommitCategory
+import com.darothub.releasenotegenerator.optimization.ModelRouter
 import com.darothub.releasenotegenerator.rag.RagService
 import org.bsc.langgraph4j.action.NodeAction
 import org.slf4j.LoggerFactory
@@ -52,7 +53,8 @@ Rules:
  */
 class DraftNode(
     private val llm: AnthropicClientInterface,
-    private val rag: RagService? = null
+    private val rag: RagService? = null,
+    private val modelRouter: ModelRouter? = null
 ) : NodeAction<ReleaseNotesState> {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -66,7 +68,8 @@ class DraftNode(
             )
         }
 
-        log.info("[DraftNode] Drafting from {} filtered commits with {}", filtered.size, DRAFT_MODEL)
+        val draftModel = modelRouter?.selectModel(filtered.size) ?: DRAFT_MODEL
+        log.info("[DraftNode] Drafting from {} filtered commits with {}", filtered.size, draftModel)
 
         // RAG: embed the commit list and find the 3 most similar past releases.
         // Inject them as style examples so the model learns the expected tone and format.
@@ -79,7 +82,7 @@ class DraftNode(
         }
 
         val userPrompt = buildPrompt(state.repo, state.fromRef, state.toRef, filtered, examples.map { it.releaseNotes })
-        val response = llm.generate(SYSTEM_PROMPT, userPrompt, DRAFT_MODEL)
+        val response = llm.generate(SYSTEM_PROMPT, userPrompt, draftModel)
 
         log.info("[DraftNode] Draft complete ({} output tokens)", response.outputTokens)
 
