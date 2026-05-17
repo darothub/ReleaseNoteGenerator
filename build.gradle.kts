@@ -38,6 +38,13 @@ dependencies {
     // LangGraph4j — agent orchestration (Phase 4)
     implementation("org.bsc.langgraph4j:langgraph4j-core:1.5.14")
 
+    // Phase 5 — RAG / pgvector
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("org.postgresql:postgresql")
+    implementation("org.flywaydb:flyway-core")
+    // Flyway 10+ (used by Spring Boot 4) requires a separate PostgreSQL module
+    implementation("org.flywaydb:flyway-database-postgresql")
+
     // Structured JSON logging
     implementation("net.logstash.logback:logstash-logback-encoder:8.1")
 

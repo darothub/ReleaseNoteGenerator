@@ -5,6 +5,7 @@ import com.darothub.releasenotegenerator.github.GitHubCommitFetcher
 import com.darothub.releasenotegenerator.model.CommitInfo
 import com.darothub.releasenotegenerator.model.GenerateResponse
 import com.darothub.releasenotegenerator.model.ResponseMetadata
+import com.darothub.releasenotegenerator.rag.RagService
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
@@ -44,7 +45,9 @@ class NaiveReleaseNotesService(
     private val githubFetcher: GitHubCommitFetcher,
     private val anthropicClient: AnthropicClientInterface,
     @Value("\${app.model:$DEFAULT_MODEL}")
-    private val model: String
+    private val model: String,
+    // Optional — if null, RAG is skipped (e.g. eval runner)
+    private val ragService: RagService? = null
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -55,9 +58,8 @@ class NaiveReleaseNotesService(
 
     /**
      * Generate release notes from a pre-fetched commit list.
-     * Used by the eval runner to avoid re-fetching commits for each prompt variant.
-     *
-     * @param systemPrompt override the default system prompt (e.g. for eval variant comparison)
+     * When ragService is wired, retrieves similar past examples and includes
+     * them in the prompt as style guidance. After generation, stores the result.
      */
     internal fun generateFromCommits(
         repo: String,
@@ -67,35 +69,65 @@ class NaiveReleaseNotesService(
         systemPrompt: String = SYSTEM_PROMPT
     ): GenerateResponse {
         log.info("Building prompt with {} commits for {}", commits.size, repo)
-        val userPrompt = buildPrompt(repo, fromRef, toRef, commits)
+
+        val commitText = buildCommitText(commits)
+        val examples   = ragService?.retrieveSimilar(commitText) ?: emptyList()
+        val userPrompt = buildPrompt(repo, fromRef, toRef, commits, examples)
+
         val llmResponse = anthropicClient.generate(systemPrompt, userPrompt, model)
 
-        return GenerateResponse(
-            repo = repo,
-            fromRef = fromRef,
-            toRef = toRef,
+        val response = GenerateResponse(
+            repo         = repo,
+            fromRef      = fromRef,
+            toRef        = toRef,
             releaseNotes = llmResponse.text,
-            metadata = ResponseMetadata(
+            metadata     = ResponseMetadata(
                 commitsAnalyzed = commits.size,
-                model = model,
-                inputTokens = llmResponse.inputTokens,
-                outputTokens = llmResponse.outputTokens,
-                costUsd = llmResponse.costUsd,
-                latencyMs = llmResponse.latencyMs
+                model           = model,
+                inputTokens     = llmResponse.inputTokens,
+                outputTokens    = llmResponse.outputTokens,
+                costUsd         = llmResponse.costUsd,
+                latencyMs       = llmResponse.latencyMs
             )
         )
+
+        // Store this result as a future example (grows the RAG corpus over time)
+        ragService?.store(repo, fromRef, toRef, llmResponse.text)
+
+        return response
     }
 
-    private fun buildPrompt(repo: String, fromRef: String, toRef: String, commits: List<CommitInfo>): String {
+    private fun buildCommitText(commits: List<CommitInfo>): String =
+        commits.joinToString("\n") { "- ${it.sha.take(8)} ${it.message.lines().first()}" }
+
+    private fun buildPrompt(
+        repo: String,
+        fromRef: String,
+        toRef: String,
+        commits: List<CommitInfo>,
+        examples: List<com.darothub.releasenotegenerator.rag.ReleaseNotesExample>
+    ): String {
         val commitLines = commits.joinToString("\n") { commit ->
             val prInfo = if (commit.prTitle != null) " [PR #${commit.prNumber}: ${commit.prTitle}]" else ""
             "- ${commit.sha.take(8)} ${commit.message.lines().first()}$prInfo"
         }
+
+        val examplesSection = if (examples.isEmpty()) "" else buildString {
+            appendLine()
+            appendLine("Style examples from similar past releases (match this format and tone):")
+            examples.forEachIndexed { i, ex ->
+                appendLine()
+                appendLine("--- Example ${i + 1}: ${ex.repo} ${ex.fromRef}→${ex.toRef} ---")
+                appendLine(ex.releaseNotes.take(800))
+                appendLine("---")
+            }
+        }
+
         return """
 Repo: $repo
 Range: $fromRef → $toRef
 Total commits: ${commits.size}
-
+$examplesSection
 Commits:
 $commitLines
 
