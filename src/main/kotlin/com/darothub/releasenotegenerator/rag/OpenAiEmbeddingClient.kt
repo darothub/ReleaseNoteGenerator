@@ -2,6 +2,7 @@ package com.darothub.releasenotegenerator.rag
 
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestClient
  * token limit and release notes rarely exceed that, but it's a safe guard.
  */
 @Component
+@ConditionalOnProperty("openai.embeddings.enabled", havingValue = "true", matchIfMissing = false)
 class OpenAiEmbeddingClient(
     @Value("\${openai.api-key}") private val apiKey: String
 ) : EmbeddingClient {

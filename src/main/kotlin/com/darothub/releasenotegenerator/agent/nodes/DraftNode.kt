@@ -4,6 +4,7 @@ import com.darothub.releasenotegenerator.agent.ReleaseNotesState
 import com.darothub.releasenotegenerator.anthropic.AnthropicClientInterface
 import com.darothub.releasenotegenerator.model.ClassifiedCommit
 import com.darothub.releasenotegenerator.model.CommitCategory
+import com.darothub.releasenotegenerator.rag.RagService
 import org.bsc.langgraph4j.action.NodeAction
 import org.slf4j.LoggerFactory
 
@@ -49,7 +50,10 @@ Rules:
  *
  * Returns: delta map containing "releaseNotes" + accumulated cost/token fields
  */
-class DraftNode(private val llm: AnthropicClientInterface) : NodeAction<ReleaseNotesState> {
+class DraftNode(
+    private val llm: AnthropicClientInterface,
+    private val rag: RagService? = null
+) : NodeAction<ReleaseNotesState> {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -64,7 +68,17 @@ class DraftNode(private val llm: AnthropicClientInterface) : NodeAction<ReleaseN
 
         log.info("[DraftNode] Drafting from {} filtered commits with {}", filtered.size, DRAFT_MODEL)
 
-        val userPrompt = buildPrompt(state.repo, state.fromRef, state.toRef, filtered)
+        // RAG: embed the commit list and find the 3 most similar past releases.
+        // Inject them as style examples so the model learns the expected tone and format.
+        val commitListText = filtered.joinToString("\n") { "${it.commit.sha.take(8)} ${it.commit.message.lines().first()}" }
+        val examples = rag?.retrieveSimilar(commitListText, k = 3) ?: emptyList()
+        if (examples.isNotEmpty()) {
+            log.info("[DraftNode] RAG injecting {} style examples (similarities: {})",
+                examples.size,
+                examples.joinToString(", ") { String.format("%.3f", it.similarity) })
+        }
+
+        val userPrompt = buildPrompt(state.repo, state.fromRef, state.toRef, filtered, examples.map { it.releaseNotes })
         val response = llm.generate(SYSTEM_PROMPT, userPrompt, DRAFT_MODEL)
 
         log.info("[DraftNode] Draft complete ({} output tokens)", response.outputTokens)
@@ -82,7 +96,8 @@ class DraftNode(private val llm: AnthropicClientInterface) : NodeAction<ReleaseN
         repo: String,
         fromRef: String,
         toRef: String,
-        commits: List<ClassifiedCommit>
+        commits: List<ClassifiedCommit>,
+        styleExamples: List<String> = emptyList()
     ): String {
         // Group by category so the model sees them pre-sorted
         val byCategory = CommitCategory.entries
@@ -99,13 +114,22 @@ class DraftNode(private val llm: AnthropicClientInterface) : NodeAction<ReleaseN
             "[$label]\n$lines"
         }
 
+        // Inject RAG examples as style guides when available.
+        // Truncate each to 600 chars to keep prompt size bounded.
+        val examplesBlock = if (styleExamples.isNotEmpty()) {
+            val rendered = styleExamples.mapIndexed { i, ex ->
+                "--- Example ${i + 1} ---\n${ex.take(600)}"
+            }.joinToString("\n\n")
+            "\n\nStyle examples from past releases (match this tone and format):\n\n$rendered\n\n---\n"
+        } else ""
+
         return """
 Repo: $repo
 Range: $fromRef → $toRef
 Meaningful commits (${commits.size} total, noise removed):
 
 $sections
-
+$examplesBlock
 Generate release notes.
 """.trimIndent()
     }
