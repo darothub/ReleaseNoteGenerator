@@ -39,8 +39,8 @@ This is a **portfolio project** designed to demonstrate production-grade applied
 | 3 | Observability (Langfuse + structured logging) | ✅ Done |
 | 4 | Agent layer with LangGraph4j (5 nodes) | ✅ Done |
 | 5 | RAG (pgvector, past release notes as style examples) | ✅ Done |
-| 6 | Cost/latency optimization (model routing, caching, parallel) | Not started |
-| 7 | Polish: README, blog post, Loom demo | Not started |
+| 6 | Cost/latency optimization (model routing, caching, parallel) | ✅ Done |
+| 7 | Polish: README, blog post, Loom demo | ✅ Done |
 
 **Rule: do not start phase N+1 until phase N is committed and working.**
 
