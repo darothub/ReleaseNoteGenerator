@@ -20,6 +20,50 @@ We will build it in 7 phases. Each phase adds one layer. Nothing is added before
 
 ---
 
+## The one idea to hold onto
+
+If you remember nothing else, remember this: **an AI feature is mostly normal software with one unusual part in the middle.**
+
+That unusual part is a call to a model — you send it text, it sends text back. Everything around it (fetching data, validating input, measuring quality, tracking cost, logging, caching) is ordinary engineering you already know how to do.
+
+People new to AI get nervous because they think the whole thing is mysterious. It isn't. The model is a single function call. The skill of an *applied AI engineer* is not the model — it's everything you build around that one call to make it reliable, measurable, cheap, and fast. That is exactly what these 7 phases teach.
+
+Here is the whole system on one page. Don't worry about the words you don't recognise yet — we define every one of them as we go.
+
+```
+                 ┌─────────────────────────────────────────────┐
+   HTTP request  │  Your service                                │
+  ───────────────▶                                              │
+  "flask 2.3.0    │   1. Fetch commits from GitHub              │
+   → 2.3.2"       │   2. Send them to Claude (the model)  ◀──── the one unusual part
+                  │   3. Get release notes back                 │
+                  │                                              │
+                  │   Wrapped around that call:                 │
+                  │   • cost + token tracking   (Phase 1)       │
+                  │   • quality scoring         (Phase 2)       │
+                  │   • tracing / logging       (Phase 3)       │
+                  │   • multi-step agent        (Phase 4)       │
+                  │   • style memory (RAG)      (Phase 5)       │
+                  │   • caching + routing       (Phase 6)       │
+   Markdown       │                                              │
+  ◀───────────────                                              │
+   release notes  └─────────────────────────────────────────────┘
+```
+
+## How to read this tutorial
+
+- **Type the code yourself.** Don't copy-paste blindly. Typing forces you to read each line, and reading is where the learning happens.
+- **Run each phase before moving on.** Every phase ends with a command to run and an expected output. If it doesn't work, fix it before continuing — Phase 4 builds on Phase 3, and so on.
+- **The grey "Why?" notes are the important part.** Anyone can write code. Understanding *why* a line exists is what makes you good. Read those notes twice.
+- **You do not need to understand a concept before you use it.** We introduce each idea the moment you first need it, with a plain-English analogy, then you see it in working code.
+
+## What this will cost you (time and money)
+
+- **Time:** A focused weekend. Each phase is 1–2 hours. You can stop after any phase and have something that works.
+- **Money:** Under **$1** of Anthropic credits for the whole tutorial, including re-runs. The embedding and GitHub APIs we use have free tiers. We track the cost of every single call so you always know where you stand — that habit is part of the lesson.
+
+---
+
 ## Before you start — what you need to know
 
 This tutorial is written for developers who:
@@ -218,6 +262,27 @@ docker-compose up -d
 
 ---
 
+## The words you'll meet — in plain English
+
+Keep this short list nearby. Every term here is explained again in context when it first appears, but it helps to see them all together once before you start. None of them are as scary as they sound.
+
+| Word | What it really means |
+|---|---|
+| **Model** | The AI. You send it text, it sends text back. In our case, Claude. That's the whole interface. |
+| **Prompt** | The text you send the model. Split into two parts (below). |
+| **System prompt** | The standing instructions — "you are a technical writer, here's the format." Set once, applies to the whole conversation. Think: the job description you give an employee. |
+| **User prompt** | The actual request for this one call — "here are the commits, write the notes." Think: today's specific task. |
+| **Token** | How the model counts text. Roughly ¾ of a word. "Hello world" is about 3 tokens. You pay per token, so token count = cost. |
+| **Embedding** | A list of numbers that captures the *meaning* of a piece of text. Two texts with similar meaning get similar numbers. Used in Phase 5. |
+| **Vector** | Just another word for that list of numbers. "A 1024-dimensional vector" means "a list of 1024 numbers." |
+| **RAG** | Retrieval-Augmented Generation. A fancy name for: "before asking the model to write, find relevant examples and show them to it." Phase 5. |
+| **Agent** | Splitting one big AI task into several small focused steps, each its own model call. Phase 4. |
+| **Trace** | The full record of one request — every model call inside it, what it cost, how long it took. Phase 3. |
+| **Eval** | Short for evaluation. Automated scoring of whether the AI output is actually good. Phase 2. |
+| **Hallucination** | When the model confidently makes something up — e.g. references a commit that never existed. We actively detect this in Phase 2. |
+
+Now we build.
+
 ---
 
 # Phase 1 — The Naive Baseline
@@ -393,6 +458,8 @@ class AnthropicClientImpl(
 **What `measureTimeMillis` does:** It runs the code block inside the curly braces and measures how many milliseconds it took. The `latencyMs` variable gets that number. Simple, accurate, no extra library needed.
 
 **Why calculate cost yourself?** The Anthropic API doesn't return a dollar amount — it returns token counts. You multiply by the price per token from Anthropic's published pricing page. The price table at the top of the file is what you update when prices change.
+
+> **What's a token, really?** The model doesn't read letters or words — it reads *tokens*, which are chunks of text roughly ¾ of a word long. "release notes" is about 3 tokens. The pricing has two halves: **input tokens** (everything you send — your prompts plus the commit list) and **output tokens** (what the model writes back). Output is usually 4–5× more expensive than input, which is why a model that rambles costs you more than one that's concise. This is also why we'll later filter out noise commits (Phase 4) — fewer input tokens, lower cost. Now you see why we track tokens on *every* call: tokens are the unit your money is spent in.
 
 ---
 
@@ -660,7 +727,15 @@ curl -s -X POST http://localhost:8080/api/v1/generate \
 
 If you see release notes in the response — Phase 1 is done. The `metadata` block tells you exactly what it cost and how long it took. That number will become your baseline for Phase 6.
 
----
+> **If it doesn't work — check these first.** This is the phase where most setup problems show up, so don't be discouraged.
+> - **`401 Unauthorized` from Anthropic or GitHub** → your API key isn't loaded. Did you run `set -a && source .env && set +a` in the *same terminal* before `./gradlew bootRun`? Environment variables don't carry across terminal windows.
+> - **`Could not resolve placeholder 'anthropic.api-key'`** → same cause: the key isn't in the environment. Print it with `echo $ANTHROPIC_API_KEY` to confirm.
+> - **Empty `commits` / `404` from GitHub** → the `fromRef`/`toRef` tags don't exist in that repo. Check the exact tag names on the repo's GitHub Releases page (note `v18.2.0` vs `18.2.0` — the `v` matters).
+> - **`Port 8080 already in use`** → a previous run is still going. Stop it with `lsof -ti:8080 | xargs kill -9`, then start again.
+
+**What you just learned:** the shape of every AI feature — take input, build a prompt, call the model, return the result *with its cost attached*. Everything from here is making this one pattern more reliable, measurable, and cheaper.
+
+But here's the uncomfortable question: **is the output any good?** Right now you're judging it by eye. That doesn't scale, and "looks fine to me" is not something you can put in a pull request. Phase 2 fixes that.
 
 ---
 
@@ -1035,7 +1110,9 @@ set -a && source .env && set +a
 
 Check `evals/runs/` for your first report. You now have a baseline. Every time you change a prompt or the pipeline, you run this and compare the numbers.
 
----
+**What you just learned:** the single most important habit in applied AI — **measure before you optimise.** From now on, no change is "better" because you feel it is. It's better because a number went up. This is what separates engineering from vibes.
+
+Next problem: when a real request misbehaves in production — slow, expensive, or just wrong — you currently have no way to see *what actually happened inside it*. Phase 3 gives you X-ray vision into every call.
 
 ---
 
@@ -1315,7 +1392,11 @@ LANGFUSE_SECRET_KEY=sk-lf-your-key
 
 Restart the app and make a request. Open Langfuse — you should see a trace appear with the full prompt, response, token counts, and cost.
 
----
+> **If no trace appears:** the app never blocks on Langfuse (that's by design — see the queue in `LangfuseClient`), so a wrong key fails silently. Double-check the keys in `.env`, restart, and make a fresh request. Also confirm Langfuse is up at http://localhost:3001.
+
+**What you just learned:** the **decorator pattern** for instrumentation. You added cost, tokens, latency, and tracing to every model call *without touching a single line of business logic* — because everything depends on the `AnthropicClientInterface`, and Spring quietly swapped in the traced version via `@Primary`. This trick — wrap, don't rewrite — is how production systems add observability everywhere at once.
+
+So far our service uses one big prompt that has to do everything: figure out what matters, throw away noise, *and* write well. That's a lot to ask of one call. Phase 4 splits the job into a team of specialists.
 
 ---
 
@@ -1757,7 +1838,11 @@ curl -s -X POST "http://localhost:8080/api/v1/generate?mode=agent" \
   -d '{"repo":"pallets/flask","fromRef":"2.3.0","toRef":"2.3.2"}' | jq .
 ```
 
----
+Now run your eval suite (Phase 2) against agent mode and compare the report to your Phase 1 baseline. *That* comparison — naive vs agent, with real numbers on accuracy and cost — is the payoff for building the eval suite earlier. You're not guessing the agent is better; you can prove it.
+
+**What you just learned:** an **agent** is not magic — it's the old idea of "break a big job into small focused steps" applied to model calls. Each step does one thing well, you use a cheap model where the task is simple (classify, review) and the expensive model only where quality matters (draft). Smaller, focused prompts beat one giant prompt, *and* cost less.
+
+One thing still bugs us: run the agent on Flask today and React tomorrow, and the two outputs may look stylistically unrelated — different tone, different formatting. There's nothing telling the model "this is *our* house style." Phase 5 gives it a memory.
 
 ---
 
@@ -1771,12 +1856,26 @@ Here is the problem: if you generate release notes for Flask today and React tom
 
 The analogy: imagine you hire a contractor to write your team's blog posts. You hand them your last 10 posts and say "write like this". You haven't changed the contractor (the model). You've just given them context. That is RAG.
 
-The process:
-1. Turn the current commit list into a vector (a list of 1024 numbers that represents its meaning mathematically)
-2. Search a database for stored vectors that are closest to this one
-3. Retrieve the corresponding release notes and inject them into the prompt
+### First, what is an embedding? (the part everyone finds spooky)
 
-The closeness between two vectors is called **cosine similarity**. You can think of it like the angle between two arrows. If the arrows point in the same direction, the texts are similar. If they point away from each other, the texts are different. pgvector does this calculation for you.
+An **embedding** is just a list of numbers that captures the *meaning* of a piece of text. A separate AI model (we use Voyage AI) reads your text and outputs this list.
+
+The magic property is this: **texts that mean similar things get similar numbers.** Imagine a tiny 3-number version:
+
+```
+"fix login bug"        →  [0.91, 0.10, 0.04]
+"repair sign-in error" →  [0.89, 0.12, 0.05]   ← almost the same numbers (similar meaning!)
+"add dark mode"        →  [0.05, 0.88, 0.20]   ← very different numbers (different meaning)
+```
+
+Notice "fix login bug" and "repair sign-in error" share no words, yet their numbers are nearly identical — because they *mean* the same thing. That's the whole point. Search by meaning, not by keyword. Real embeddings use 1024 numbers instead of 3, but the idea is exactly this.
+
+The process:
+1. Turn the current commit list into a vector (those 1024 numbers representing its meaning)
+2. Search a database for stored vectors that are closest to this one — i.e. past releases that were *about similar things*
+3. Retrieve the corresponding release notes and inject them into the prompt as style examples
+
+The closeness between two vectors is called **cosine similarity**. Picture each vector as an arrow pointing out from the centre of a room. If two arrows point in nearly the same direction, the texts mean similar things (similarity near `1.0`). If they point in unrelated directions, the texts are unrelated (similarity near `0`). pgvector does this angle calculation for you inside the database — that's what the `<=>` operator in the SQL below is.
 
 ## Step 1 — Set up Flyway and the database
 
@@ -2051,7 +2150,9 @@ Make a request in agent mode and watch for this line:
 
 When you see that line, Phase 5 is working.
 
----
+**What you just learned:** RAG is not training and it's not magic — it's "look up relevant examples, paste them into the prompt." The model's weights never change. You just gave it better context at the moment it writes. And because the store grows every time you generate, the system quietly gets more consistent the more you use it.
+
+Your system is now *capable*. The last engineering question is the one your finance team will ask: **is it efficient?** Phase 6 makes it faster and cheaper — and proves it with before/after numbers.
 
 ---
 
@@ -2206,7 +2307,9 @@ fun generate(repo: String, fromRef: String, toRef: String): GenerateResponse { .
 
 **Result:** Second request for the same repo/range: 2091ms → 0ms, $0.00 cost.
 
----
+**What you just learned:** the three classic levers for any AI system's cost and speed — **route** to a cheaper model when the task is easy, **cache** anything you might compute twice, and remember that the cheapest call is the one you never make. Notice you could *prove* each win because you'd been tracking cost and latency since Phase 1. The measurement made the optimisation possible.
+
+The system is built. The last phase isn't code — it's making sure someone else (a teammate, an interviewer, future-you) can understand what you built.
 
 ---
 
@@ -2224,7 +2327,7 @@ Write three things:
 
 **Record a Loom** — a 5-minute screen recording. Show it working: make a curl request, show the output, switch to Langfuse and show the trace, run the eval. Concrete evidence it works.
 
----
+> **Why this phase matters more than it looks.** In a portfolio or an interview, the engineer who can *explain* a system clearly beats the one who merely built it. The README and the blog post are where you show you understood the *decisions*, not just the syntax. Don't skip this — it's the difference between "I followed a tutorial" and "I can build AI systems."
 
 ---
 
