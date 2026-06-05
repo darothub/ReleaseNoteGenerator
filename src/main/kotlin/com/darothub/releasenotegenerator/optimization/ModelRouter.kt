@@ -29,9 +29,12 @@ import org.springframework.stereotype.Component
  */
 @Component
 class ModelRouter(
-    @Value("\${app.model.routing.enabled:true}")          val enabled: Boolean,
-    @Value("\${app.model.routing.small-repo-threshold:25}") val threshold: Int,
-    @Value("\${app.model:claude-sonnet-4-5}")              val defaultModel: String
+    @Value("\${app.model.routing.enabled:true}")
+    val enabled: Boolean,
+    @Value("\${app.model.routing.small-repo-threshold:25}")
+    val threshold: Int,
+    @Value("\${app.model:claude-sonnet-4-5}")
+    val defaultModel: String
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
