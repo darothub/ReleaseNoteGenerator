@@ -54,9 +54,20 @@ enum class CommitCategory {
     FEATURE, BUGFIX, BREAKING, PERF, DOCS, CHORE
 }
 
+/**
+ * How sure the classifier was about a commit's category.
+ *
+ * This lets the pipeline treat an unsure label differently from a confident one.
+ * A LOW or MEDIUM confidence CHORE is kept (it might be a mislabeled feature),
+ * while a HIGH confidence CHORE can be safely dropped.
+ */
+enum class Confidence { HIGH, MEDIUM, LOW }
+
 data class ClassifiedCommit(
     val commit: CommitInfo,
-    val category: CommitCategory
+    val category: CommitCategory,
+    val confidence: Confidence = Confidence.MEDIUM,
+    val reason: String = ""
 ) : java.io.Serializable
 
 data class LlmResponse(

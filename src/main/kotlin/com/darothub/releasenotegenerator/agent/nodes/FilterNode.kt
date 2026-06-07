@@ -2,6 +2,8 @@ package com.darothub.releasenotegenerator.agent.nodes
 
 import com.darothub.releasenotegenerator.agent.ReleaseNotesState
 import com.darothub.releasenotegenerator.model.ClassifiedCommit
+import com.darothub.releasenotegenerator.model.CommitCategory
+import com.darothub.releasenotegenerator.model.Confidence
 import org.bsc.langgraph4j.action.NodeAction
 import org.slf4j.LoggerFactory
 
@@ -12,16 +14,19 @@ import org.slf4j.LoggerFactory
  * This is entirely deterministic. No LLM call needed.
  *
  * What we drop:
- *   - Only commits whose message clearly matches a noise pattern
- *     (merges, version bumps, CI, formatting). See CommitNoise.
+ *   1. Commits whose message clearly matches a noise pattern (merges, version
+ *      bumps, CI, formatting). See CommitNoise.
+ *   2. Commits the classifier labeled CHORE AND was HIGH confidence about. If the
+ *      model is sure something is housekeeping, we trust that.
  *
- * What we deliberately do NOT do anymore:
- *   - We do NOT drop a commit just because the classifier labeled it CHORE.
- *     The cheap classifier sometimes mislabels a real feature as CHORE. If we
- *     trusted that label and deleted the commit, the feature would vanish from
- *     the notes with no error and no warning. That was the silent drop bug.
- *     So the CHORE label is now only a hint for the draft, never a delete order.
- *     ReviewNode is the second safety net that adds back anything still missed.
+ * What we deliberately KEEP:
+ *   - A CHORE with LOW or MEDIUM confidence. An unsure CHORE might be a mislabeled
+ *     feature, which is exactly the silent drop bug. So we keep it and let later
+ *     steps decide, rather than deleting on a shaky guess.
+ *   - Everything in a meaningful category.
+ *
+ * ReviewNode is a second safety net: it reads the FULL classified list, so even a
+ * confidently-but-wrongly dropped commit can still be added back.
  *
  * Returns: delta map containing "filteredCommits"
  */
@@ -33,29 +38,32 @@ class FilterNode : NodeAction<ReleaseNotesState> {
         val classified = state.classifiedCommits
 
         val filtered = mutableListOf<ClassifiedCommit>()
-        val dropped = mutableListOf<ClassifiedCommit>()
+        val dropped = mutableListOf<Pair<ClassifiedCommit, String>>()  // commit + why it was dropped
 
         for (cc in classified) {
-            if (CommitNoise.isNoise(cc.commit.message)) {
-                dropped += cc
-            } else {
-                filtered += cc
+            when {
+                CommitNoise.isNoise(cc.commit.message) ->
+                    dropped += cc to "proven noise pattern"
+                cc.category == CommitCategory.CHORE && cc.confidence == Confidence.HIGH ->
+                    dropped += cc to "high-confidence chore"
+                else ->
+                    filtered += cc
             }
         }
 
         log.info(
-            "[FilterNode] {} → {} commits after filtering ({} dropped as noise)",
+            "[FilterNode] {} → {} commits after filtering ({} dropped)",
             classified.size, filtered.size, dropped.size
         )
 
         // Make every removal visible and auditable. A commit silently leaving the
         // pipeline here is exactly how a real feature can vanish from the notes,
         // so we log WHICH commit left and WHY, not just the count.
-        for (cc in dropped) {
+        for ((cc, reason) in dropped) {
             log.info(
-                "[FilterNode] dropped {} [{}] \"{}\" — reason: matched noise pattern",
-                cc.commit.sha.take(8), cc.category,
-                cc.commit.message.lines().first().take(72)
+                "[FilterNode] dropped {} [{} / {}] \"{}\" — reason: {}",
+                cc.commit.sha.take(8), cc.category, cc.confidence,
+                cc.commit.message.lines().first().take(72), reason
             )
         }
 

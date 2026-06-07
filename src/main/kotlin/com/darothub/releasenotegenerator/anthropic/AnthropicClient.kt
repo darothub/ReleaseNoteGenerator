@@ -32,6 +32,9 @@ class AnthropicClientImpl(
     override fun generate(systemPrompt: String, userPrompt: String, model: String): LlmResponse {
         log.info("Calling Anthropic model={}", model)
 
+        // Note: we do NOT set temperature. Current Claude models (after Opus 4.6)
+        // only accept the default temperature and reject any other value with a 400.
+        // Consistency for classification comes from a tight prompt instead.
         val params = MessageCreateParams.builder()
             .model(model)
             .maxTokens(4096)
