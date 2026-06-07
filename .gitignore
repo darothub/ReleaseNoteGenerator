@@ -45,3 +45,6 @@ out/
 
 ### macOS ###
 .DS_Store
+
+# Personal interview prep, kept local only
+INTERVIEW_QA.md
